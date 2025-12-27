@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  pg_ai_query_sidecar:
+    build: .
+    container_name: pg_ai_sidecar
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    # Host networking is used here specifically because the container needs 
+    # to communicate with the local PostgreSQL and Ollama instances bound to localhost.
+    # In a true deployment, Postgres would be its own container on the same bridge network.
+    network_mode: "host"
+    restart: unless-stopped
