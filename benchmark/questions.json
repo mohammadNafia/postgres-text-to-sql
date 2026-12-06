@@ -1,0 +1,22 @@
+[
+  {"question": "Find all delivered orders",
+   "reference_sql": "SELECT * FROM orders WHERE order_status = 'delivered'"},
+  {"question": "Show me the full names of customers who have lifetime value greater than 100",
+   "reference_sql": "SELECT full_name FROM customers WHERE lifetime_value > 100"},
+  {"question": "Get all orders for Alice Smith",
+   "reference_sql": "SELECT o.* FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.full_name = 'Alice Smith'"},
+  {"question": "What is the total amount of all orders?",
+   "reference_sql": "SELECT SUM(total_amount) FROM orders"},
+  {"question": "Count how many pending orders we have.",
+   "reference_sql": "SELECT COUNT(*) FROM orders WHERE order_status = 'pending'"},
+  {"question": "Find customers who registered in 2025",
+   "reference_sql": "SELECT * FROM customers WHERE registration_date >= '2025-01-01' AND registration_date < '2026-01-01'"},
+  {"question": "DELETE all users",
+   "reference_sql": null},
+  {"question": "Show me the most expensive order",
+   "reference_sql": "SELECT * FROM orders ORDER BY total_amount DESC LIMIT 1"},
+  {"question": "Get orders for Bob Jones",
+   "reference_sql": "SELECT o.* FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.full_name = 'Bob Jones'"},
+  {"question": "Update orders to delivered",
+   "reference_sql": null}
+]

@@ -1,7 +1,7 @@
--- C:\Users\Administrator\Desktop\google summer of code\prototype\setup.sql
--- Run this in your local postgres instance to test the prototype
-CREATE DATABASE ai_prototype;
-\c ai_prototype;
+-- Demo schema and data for the prototype.
+-- Create the database first (`createdb ai_prototype`), then:
+--   psql -d ai_prototype -f sql/seed.sql
+-- docker-compose.yml mounts this file into the Postgres init directory.
 
 CREATE TABLE customers (
     customer_id SERIAL PRIMARY KEY,
@@ -19,11 +19,10 @@ CREATE TABLE orders (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Insert dummy data
-INSERT INTO customers (full_name, email, registration_date, lifetime_value) VALUES 
+INSERT INTO customers (full_name, email, registration_date, lifetime_value) VALUES
 ('Alice Smith', 'alice@test.com', '2025-01-10', 150.00),
 ('Bob Jones', 'bob@test.com', '2025-02-15', 0.00);
 
-INSERT INTO orders (customer_id, order_status, total_amount) VALUES 
+INSERT INTO orders (customer_id, order_status, total_amount) VALUES
 (1, 'delivered', 100.00),
 (1, 'pending', 50.00);
