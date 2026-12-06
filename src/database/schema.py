@@ -1,4 +1,3 @@
-import psycopg2
 import logging
 
 logger = logging.getLogger("pg_ai_query")
@@ -23,9 +22,12 @@ def fetch_foreign_keys(conn):
     FROM information_schema.table_constraints AS tc
     JOIN information_schema.key_column_usage AS kcu
         ON tc.constraint_name = kcu.constraint_name
+       AND tc.constraint_schema = kcu.constraint_schema
     JOIN information_schema.constraint_column_usage AS ccu
         ON ccu.constraint_name = tc.constraint_name
-    WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema='public';
+       AND ccu.constraint_schema = tc.constraint_schema
+    WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = 'public'
+    ORDER BY tc.table_name, kcu.column_name;
     """
     try:
         with conn.cursor() as cur:
@@ -35,7 +37,8 @@ def fetch_foreign_keys(conn):
         logger.error(f"Error fetching foreign keys: {e}")
         return []
 
-def build_schema_context(conn):
+def build_schema_context(conn) -> str:
+    """Render the public schema (columns, types, foreign keys) as prompt text."""
     logger.debug("Pulling schema from db...")
     
     col_query = """

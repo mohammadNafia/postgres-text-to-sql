@@ -1,58 +1,76 @@
-from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
 import psycopg2
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from src.config import load_config, logger
+from src.database.connection import connect_read_only
 from src.database.schema import build_schema_context, fetch_pg_version
-from src.llm.generator import generate_sql
+from src.llm.generator import (
+    GenerationFailedError,
+    LLMUnavailableError,
+    RequestRefusedError,
+    generate_sql,
+)
 
 router = APIRouter()
-config = load_config()
+
 
 class QueryRequest(BaseModel):
-    natural_language_query: str
+    natural_language_query: str = Field(min_length=1, max_length=2000)
+
 
 class QueryResponse(BaseModel):
     sql: str
     message: str
+    attempts: int
     pg_version: str
 
+
 def get_db():
-    conn = None
+    """One read-only connection per request, always closed afterwards."""
     try:
-        conn = psycopg2.connect(config.database_url)
-        yield conn
+        conn = connect_read_only(load_config().database_url)
     except psycopg2.Error as e:
-        logger.critical(f"DB connection failed: {e}")
-        raise HTTPException(status_code=500, detail="Database is down")
+        logger.critical("DB connection failed: %s", e)
+        raise HTTPException(status_code=503, detail="Database is unavailable")
+    try:
+        yield conn
     finally:
-        if conn:
-            conn.close()
+        conn.close()
+
+
+@router.get("/health")
+def health():
+    return {"status": "ok"}
+
 
 @router.post("/generate", response_model=QueryResponse)
 def handle_generate(req: QueryRequest, conn=Depends(get_db)):
-    logger.info(f"Got query: '{req.natural_language_query}'")
-    
+    logger.info("Got query: %r", req.natural_language_query)
+
     try:
         version = fetch_pg_version(conn)
         schema = build_schema_context(conn)
-        
-        sql = generate_sql(
+        result = generate_sql(
             nl_query=req.natural_language_query,
             schema_context=schema,
             pg_version=version,
-            conn=conn
+            conn=conn,
         )
-        
-        return QueryResponse(
-            sql=sql,
-            message="Passed EXPLAIN check.",
-            pg_version=version
-        )
-        
-    except ValueError as e:
-        logger.error(f"Failed to generate: {e}")
+    except RequestRefusedError as e:
         raise HTTPException(status_code=422, detail=str(e))
-    except Exception as e:
+    except GenerationFailedError as e:
+        logger.error("Generation failed: %s", e)
+        raise HTTPException(status_code=422, detail=str(e))
+    except LLMUnavailableError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception:
         logger.exception("Crash during generation")
         raise HTTPException(status_code=500, detail="Internal server error")
+
+    return QueryResponse(
+        sql=result.sql,
+        message="Read-only check and EXPLAIN check passed.",
+        attempts=result.attempts,
+        pg_version=version,
+    )
