@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ai_prototype
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ai_prototype"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PGPASSWORD: postgres
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ai_prototype
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: psql -h localhost -U postgres -d ai_prototype -v ON_ERROR_STOP=1 -f sql/seed.sql
+      - run: pytest -v
+
+  compose:
+    # Builds the image and starts the stack. No model runs in CI, so /generate is
+    # expected to reach the database and then report the model as unavailable (503).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach --wait
+      - run: curl --fail --silent http://localhost:8001/health
+      - name: /generate reaches PostgreSQL, then 503 because no model is running
+        run: |
+          code=$(curl --silent --output body.json --write-out '%{http_code}' \
+            -X POST http://localhost:8001/generate \
+            -H 'Content-Type: application/json' \
+            -d '{"natural_language_query": "Find all delivered orders"}')
+          cat body.json; echo
+          test "$code" = "503"
+          grep -q "model endpoint" body.json  # not "Database is unavailable"
+      - if: always()
+        run: docker compose logs

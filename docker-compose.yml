@@ -1,15 +1,32 @@
-version: '3.8'
-
+# PostgreSQL with the demo schema + the sidecar API.
+# The model runs on the host (for example Ollama on port 11434).
 services:
-  pg_ai_query_sidecar:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ai_prototype
+    volumes:
+      - ./sql/seed.sql:/docker-entrypoint-initdb.d/01-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_prototype"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
     build: .
-    container_name: pg_ai_sidecar
     ports:
       - "8001:8001"
-    env_file:
-      - .env
-    # Host networking is used here specifically because the container needs 
-    # to communicate with the local PostgreSQL and Ollama instances bound to localhost.
-    # In a true deployment, Postgres would be its own container on the same bridge network.
-    network_mode: "host"
-    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/ai_prototype
+      OPENAI_API_BASE: ${OPENAI_API_BASE:-http://host.docker.internal:11434/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-ollama}
+      TARGET_MODEL: ${TARGET_MODEL:-qwen3.5:latest}
+      REASONING_EFFORT: ${REASONING_EFFORT:-}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
